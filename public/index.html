@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="uk"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>UKRAINE ROLEPLAY</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:system-ui,sans-serif;color:#fff;touch-action:none;user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%}
+.glass{background:rgba(10,18,40,.65);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.15);border-radius:12px}
+#auth{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(#0057b7 50%,#ffd700 50%);z-index:10}
+#auth .box{width:min(340px,90vw);padding:22px;text-align:center}
+#auth h1{margin:0 0 4px;font-size:22px;letter-spacing:2px}
+#auth input,#auth button,#own input,#own select,#own button{width:100%;margin:6px 0;padding:11px;border-radius:8px;border:0;font-size:16px}
+#auth button,#own button{background:#ffd700;color:#001a4d;font-weight:700}
+#auth button.sec{background:rgba(255,255,255,.2);color:#fff}
+#err{color:#ff8080;min-height:18px;font-size:13px}
+#hud{position:fixed;top:max(8px,env(safe-area-inset-top));left:8px;padding:10px 12px;font-size:13px;line-height:1.5;z-index:5}
+#hud b{color:#ffd700}
+#hud2{position:fixed;top:max(8px,env(safe-area-inset-top));right:8px;padding:8px 12px;font-size:13px;text-align:right;z-index:5}
+#hp{height:6px;background:#400;border-radius:3px;margin-top:4px}#hp i{display:block;height:100%;width:100%;background:#3ddc5a;border-radius:3px}
+#chat{position:fixed;left:8px;bottom:max(150px,env(safe-area-inset-bottom));width:min(320px,60vw);z-index:5}
+#log{max-height:120px;overflow:hidden;font-size:13px;padding:6px 8px;display:flex;flex-direction:column;justify-content:flex-end}
+#log div{margin:1px 0;text-shadow:0 1px 2px #000}
+#cin{width:100%;margin-top:4px;padding:8px;border-radius:8px;border:0;font-size:16px;background:rgba(10,18,40,.8);color:#fff}
+#joy{position:fixed;left:24px;bottom:max(24px,env(safe-area-inset-bottom));width:120px;height:120px;border-radius:50%;background:rgba(255,255,255,.15);display:none;z-index:6}
+#knob{position:absolute;left:40px;top:40px;width:40px;height:40px;border-radius:50%;background:rgba(255,215,0,.8)}
+.tb{position:fixed;right:20px;width:64px;height:64px;border-radius:50%;background:rgba(255,215,0,.8);color:#001a4d;font-weight:700;display:none;align-items:center;justify-content:center;z-index:6}
+#own{position:fixed;inset:auto 8px 8px auto;width:min(340px,94vw);max-height:85vh;overflow:auto;padding:12px;z-index:9;display:none;touch-action:pan-y}
+#ownbtn{position:fixed;right:8px;top:60px;padding:8px 12px;z-index:7;display:none;background:#ffd700;color:#001a4d;font-weight:700;border-radius:8px}
+#own small{display:block;font-size:11px;opacity:.85;margin:3px 0}
+</style></head><body>
+<canvas id="c"></canvas>
+
+<div id="auth"><div class="box glass">
+  <h1>UKRAINE ROLEPLAY</h1><div style="font-size:12px;opacity:.8">Онлайн RP</div>
+  <input id="u" placeholder="Нікнейм" autocomplete="username" maxlength="16">
+  <input id="p" type="password" placeholder="Пароль" autocomplete="current-password">
+  <div id="err"></div>
+  <button id="bl">Увійти</button><button id="br" class="sec">Реєстрація</button>
+</div></div>
+
+<div id="hud" class="glass" hidden></div>
+<div id="hud2" class="glass" hidden></div>
+<div id="chat" hidden><div id="log" class="glass"></div><input id="cin" placeholder="Чат (Enter)" maxlength="200"></div>
+<div id="joy"><div id="knob"></div></div>
+<div class="tb" id="jump" style="bottom:110px">⤒</div>
+<div class="tb" id="run" style="bottom:30px">RUN</div>
+<div id="ownbtn">OWNER</div>
+<div id="own" class="glass">
+  <b>OWNER • ECONOMY</b>
+  <input id="o_t" placeholder="Нік гравця (онлайн/офлайн)">
+  <select id="o_c"><option value="cash">CASH</option><option value="coins">UKR COINS</option></select>
+  <select id="o_m"><option value="give">Видати</option><option value="take">Забрати</option><option value="set">Встановити</option></select>
+  <input id="o_a" type="number" min="0" placeholder="Сума">
+  <input id="o_r" placeholder="Причина (обов'язково)">
+  <label style="font-size:13px"><input id="o_all" type="checkbox" style="width:auto"> Усім гравцям (тільки «Видати»)</label>
+  <input id="o_cf" placeholder="Для масової: напишіть ПІДТВЕРДЖУЮ">
+  <button id="o_go">Виконати</button>
+  <small id="o_res"></small><button id="o_st" style="background:#fff">Статистика</button><small id="o_stat"></small>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+let socket,me=null,started=false;
+const touch='ontouchstart' in window||navigator.maxTouchPoints>0;
+
+// ---------- Авторизація ----------
+async function auth(kind){
+  $('err').textContent='';
+  try{
+    const r=await fetch('/api/'+kind,{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({username:$('u').value.trim(),password:$('p').value})});
+    const j=await r.json(); if(!r.ok){$('err').textContent=j.error;return;}
+    localStorage.setItem('ukr_token',j.token); connect(j.token);
+  }catch{$('err').textContent='Немає зв\u2019язку з сервером';}
+}
+$('bl').onclick=()=>auth('login'); $('br').onclick=()=>auth('register');
+const saved=localStorage.getItem('ukr_token'); if(saved) connect(saved);
+
+function connect(token){
+  if(socket) socket.disconnect();
+  socket=io({auth:{token}});
+  socket.on('connect_error',e=>{$('auth').style.display='flex';$('err').textContent=e.message;localStorage.removeItem('ukr_token');});
+  socket.on('disconnect',()=>{ if(started){ $('auth').style.display='flex'; $('err').textContent='З\u2019єднання втрачено'; } });
+  socket.on('me',d=>{me=d;$('auth').style.display='none';showHud();if(!started)begin();});
+  socket.on('pos',d=>{L.x=d.x;L.y=d.y;L.z=d.z;});
+  socket.on('online',n=>{online=n;showHud();});
+  socket.on('chat',addChat);
+  socket.on('players',snap);
+}
+
+// ---------- HUD ----------
+let online=0;
+function fmt(n){return Number(n).toLocaleString('uk-UA');}
+function showHud(){
+  if(!me)return;
+  $('hud').hidden=$('hud2').hidden=$('chat').hidden=false;
+  $('hud').innerHTML=`<b>${me.username}</b> · ID ${me.id}<br>CASH: <b>$${fmt(me.cash)}</b><br>UKR COINS: <b>${fmt(me.coins)}</b><br>${me.faction}${me.faction_rank?' · ранг '+me.faction_rank:''}<div id="hp"><i></i></div>`;
+  $('hud2').innerHTML=`${me.server}<br>Онлайн: <b>${online}</b><br><span id="clock"></span>`;
+  $('ownbtn').style.display=me.role==='owner'?'block':'none';
+}
+function addChat(m){
+  const d=document.createElement('div');
+  d.innerHTML=m.sys?`<i style="color:#ff9">${esc(m.text)}</i>`:`<b style="color:#ffd700">${esc(m.name)}</b>: ${esc(m.text)}`;
+  const l=$('log');l.appendChild(d);while(l.children.length>30)l.firstChild.remove();
+}
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+$('cin').addEventListener('keydown',e=>{
+  if(e.key==='Enter'){const v=$('cin').value.trim();if(v)socket.emit('chat',v);$('cin').value='';$('cin').blur();}
+  e.stopPropagation();
+});
+
+// ---------- OWNER панель ----------
+$('ownbtn').onclick=()=>{const o=$('own');o.style.display=o.style.display==='block'?'none':'block';};
+$('o_go').onclick=()=>{
+  socket.emit('owner:give',{target:$('o_t').value,currency:$('o_c').value,mode:$('o_m').value,amount:$('o_a').value,
+    reason:$('o_r').value,all:$('o_all').checked,confirm:$('o_cf').value},r=>{$('o_res').textContent=r.error||r.ok;});
+};
+$('o_st').onclick=()=>socket.emit('owner:stats',s=>{
+  if(!s)return;
+  $('o_stat').innerHTML=`Онлайн: ${s.online} · Акаунтів: ${s.registered}<br>CASH в економіці: ${fmt(s.cash)} · COINS: ${fmt(s.coins)}<hr>`+
+    s.log.map(l=>`${esc(l.target||'?')} ${l.currency} ${l.mode} ${fmt(l.amount)} — ${esc(l.reason)}`).join('<br>');
+});
+
+// ---------- 3D світ ----------
+const renderer=new THREE.WebGLRenderer({canvas:$('c'),antialias:false});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+const scene=new THREE.Scene(), cam=new THREE.PerspectiveCamera(65,1,.1,500);
+function resize(){renderer.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();}
+addEventListener('resize',resize);resize();
+const hemi=new THREE.HemisphereLight(0xffffff,0x334422,.6), sun=new THREE.DirectionalLight(0xffffff,1);
+scene.add(hemi,sun);
+scene.fog=new THREE.Fog(0x9ec5ee,50,230);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(440,440),new THREE.MeshLambertMaterial({color:0x4a7c3f}));
+ground.rotation.x=-Math.PI/2;scene.add(ground);
+
+const roadMat=new THREE.MeshLambertMaterial({color:0x2b2b30}), lineMat=new THREE.MeshBasicMaterial({color:0xdddd88});
+for(let i=-3;i<=3;i++){
+  const a=new THREE.Mesh(new THREE.PlaneGeometry(14,420),roadMat);a.rotation.x=-Math.PI/2;a.position.set(i*60,.02,0);scene.add(a);
+  const b=new THREE.Mesh(new THREE.PlaneGeometry(420,14),roadMat);b.rotation.x=-Math.PI/2;b.position.set(0,.03,i*60);scene.add(b);
+  const la=new THREE.Mesh(new THREE.PlaneGeometry(.3,420),lineMat);la.rotation.x=-Math.PI/2;la.position.set(i*60,.04,0);scene.add(la);
+  const lb=new THREE.Mesh(new THREE.PlaneGeometry(420,.3),lineMat);lb.rotation.x=-Math.PI/2;lb.position.set(0,.05,i*60);scene.add(lb);
+}
+function label(text,color,w){
+  const c=document.createElement('canvas');c.width=256;c.height=64;const x=c.getContext('2d');
+  x.font='bold 30px sans-serif';x.textAlign='center';x.fillStyle='rgba(0,0,0,.55)';x.fillRect(0,8,256,48);
+  x.fillStyle=color||'#fff';x.fillText(text,128,43,244);
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthTest:false}));
+  s.scale.set(w||4,(w||4)/4,1);return s;
+}
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const colliders=[];
+const LAND={'-30,-30':['Поліція',0x2255cc],'30,-30':['Лікарня',0xf2f2f2],'-30,30':['Адміністрація',0xe8c020],'30,30':['АЗС',0xcc3333],'90,90':['Парк',0x2f8f3a]};
+const palette=[0xc9b99a,0xb0b0b8,0xa89078,0xd8d0c0,0x9a9aa8,0xbfa58a];
+const cells=[];
+for(let bx=-150;bx<=150;bx+=60)for(let bz=-150;bz<=150;bz+=60){
+  const k=bx+','+bz;
+  if(LAND[k]){
+    const [n,col]=LAND[k];
+    if(n==='Парк'){
+      for(let t=0;t<14;t++){
+        const tr=new THREE.Mesh(new THREE.CylinderGeometry(.3,.4,2,6),new THREE.MeshLambertMaterial({color:0x6b4a2a}));
+        const cr=new THREE.Mesh(new THREE.ConeGeometry(2,4,7),new THREE.MeshLambertMaterial({color:0x1f6b2a}));
+        const px=bx+(rnd()-.5)*38,pz=bz+(rnd()-.5)*38;tr.position.set(px,1,pz);cr.position.set(px,4,pz);scene.add(tr,cr);
+      }
+      const pl=new THREE.Mesh(new THREE.PlaneGeometry(46,46),new THREE.MeshLambertMaterial({color:0x2f8f3a}));pl.rotation.x=-Math.PI/2;pl.position.set(bx,.05,bz);scene.add(pl);
+      const lb=label('Парк','#9f9',6);lb.position.set(bx,5,bz);scene.add(lb);
+    }else{
+      const h=n==='АЗС'?5:16;
+      const m=new THREE.Mesh(new THREE.BoxGeometry(30,h,30),new THREE.MeshLambertMaterial({color:col}));m.position.set(bx,h/2,bz);scene.add(m);
+      const lb=label(n,'#fff',8);lb.position.set(bx,h+3,bz);scene.add(lb);
+      colliders.push({x:bx,z:bz,hw:15,hd:15});
+    }
+  }else for(const [ox,oz] of [[-12,-12],[12,-12],[-12,12],[12,12]]) cells.push([bx+ox,bz+oz]);
+}
+const bMesh=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshLambertMaterial(),cells.length);
+const dm=new THREE.Object3D();
+cells.forEach(([x,z],i)=>{
+  const w=14+rnd()*6,d=14+rnd()*6,h=10+rnd()*30;
+  dm.position.set(x,h/2,z);dm.scale.set(w,h,d);dm.updateMatrix();bMesh.setMatrixAt(i,dm.matrix);
+  bMesh.setColorAt(i,new THREE.Color(palette[Math.floor(rnd()*palette.length)]));
+  colliders.push({x,z,hw:w/2,hd:d/2});
+});
+scene.add(bMesh);
+
+// Аватари
+function avatar(name,self){
+  const g=new THREE.Group(),col=new THREE.Color().setHSL((name.length*0.137)%1,.55,.5);
+  const body=new THREE.Mesh(new THREE.BoxGeometry(.8,1.2,.5),new THREE.MeshLambertMaterial({color:col}));body.position.y=1.1;
+  const head=new THREE.Mesh(new THREE.SphereGeometry(.3,10,8),new THREE.MeshLambertMaterial({color:0xf0c8a0}));head.position.y=2;
+  const legL=new THREE.Mesh(new THREE.BoxGeometry(.3,.8,.35),new THREE.MeshLambertMaterial({color:0x223}));legL.position.set(-.2,.4,0);
+  const legR=legL.clone();legR.position.x=.2;
+  g.add(body,head,legL,legR);g.userData={legL,legR};
+  const l=label(name,self?'#ffd700':'#fff',3.2);l.position.y=2.7;g.add(l);scene.add(g);return g;
+}
+const remotes=new Map();
+function snap(list){
+  const seen=new Set();
+  for(const [id,name,x,y,z,ry] of list){
+    if(me&&id===me.id)continue; seen.add(id);
+    let r=remotes.get(id);if(!r){r={m:avatar(name),t:{x,y,z,ry}};r.m.position.set(x,y,z);remotes.set(id,r);}
+    r.t={x,y,z,ry};
+  }
+  for(const [id,r] of remotes)if(!seen.has(id)){scene.remove(r.m);remotes.delete(id);}
+}
+
+// ---------- Керування ----------
+const L={x:0,y:0,z:10,ry:0};let yaw=0,pitch=.35,vy=0,me3d=null;
+const keys={},joy={x:0,y:0,run:false,jump:false};
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;
+  keys[e.code]=true;if(e.code==='Enter')$('cin').focus();if(e.code==='Space')e.preventDefault();});
+addEventListener('keyup',e=>keys[e.code]=false);
+let drag=null;
+$('c').addEventListener('pointerdown',e=>{drag={id:e.pointerId,x:e.clientX,y:e.clientY};});
+addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;
+  yaw-=(e.clientX-drag.x)*.006;pitch=Math.max(.05,Math.min(1.2,pitch+(e.clientY-drag.y)*.004));drag.x=e.clientX;drag.y=e.clientY;});
+addEventListener('pointerup',e=>{if(drag&&e.pointerId===drag.id)drag=null;});
+if(touch){
+  ['joy'].forEach(()=>$('joy').style.display='block');$('jump').style.display=$('run').style.display='flex';
+  let jid=null;const jr=()=>$('joy').getBoundingClientRect();
+  const mv=e=>{const r=jr(),cx=r.left+60,cy=r.top+60;let dx=(e.clientX-cx)/50,dy=(e.clientY-cy)/50;const l=Math.hypot(dx,dy);if(l>1){dx/=l;dy/=l;}
+    joy.x=dx;joy.y=dy;$('knob').style.transform=`translate(${dx*40}px,${dy*40}px)`;};
+  $('joy').addEventListener('pointerdown',e=>{jid=e.pointerId;$('joy').setPointerCapture(jid);mv(e);e.stopPropagation();});
+  $('joy').addEventListener('pointermove',e=>{if(e.pointerId===jid)mv(e);});
+  const end=e=>{if(e.pointerId===jid){jid=null;joy.x=joy.y=0;$('knob').style.transform='';}};
+  $('joy').addEventListener('pointerup',end);$('joy').addEventListener('pointercancel',end);
+  $('jump').addEventListener('pointerdown',e=>{joy.jump=true;e.stopPropagation();});$('jump').addEventListener('pointerup',()=>joy.jump=false);
+  $('run').addEventListener('pointerdown',e=>{joy.run=!joy.run;$('run').style.opacity=joy.run?1:.6;e.stopPropagation();});
+}
+function collide(){
+  for(const c of colliders){
+    const dx=L.x-c.x,dz=L.z-c.z,px=c.hw+.45-Math.abs(dx),pz=c.hd+.45-Math.abs(dz);
+    if(px>0&&pz>0){if(px<pz)L.x+=Math.sign(dx||1)*px;else L.z+=Math.sign(dz||1)*pz;}
+  }
+}
+let walk=0;
+function step(dt){
+  const ix=(keys.KeyD?1:0)-(keys.KeyA?1:0)+joy.x, iz=(keys.KeyS?1:0)-(keys.KeyW?1:0)+joy.y;
+  let len=Math.hypot(ix,iz);const k=len>1?1/len:1;
+  if(len>.08){
+    const s=Math.sin(yaw),c=Math.cos(yaw);
+    const mx=(s*iz+c*ix)*k,mz=(c*iz-s*ix)*k,sp=(keys.ShiftLeft||joy.run)?8:4.5;
+    L.x+=mx*sp*dt;L.z+=mz*sp*dt;L.ry=Math.atan2(mx,mz);walk+=dt*sp*1.6;
+  }
+  L.x=Math.max(-185,Math.min(185,L.x));L.z=Math.max(-185,Math.min(185,L.z));collide();
+  if((keys.Space||joy.jump)&&L.y<=0.001)vy=7;
+  vy-=20*dt;L.y+=vy*dt;if(L.y<0){L.y=0;vy=0;}
+  const m=me3d;m.position.set(L.x,L.y,L.z);m.rotation.y=L.ry;
+  const sw=len>.08?Math.sin(walk)*.5:0;m.userData.legL.rotation.x=sw;m.userData.legR.rotation.x=-sw;
+}
+let sendT=0;
+function sky(t){
+  const h=(10+t/25)%24,ang=(h-6)/12*Math.PI,day=Math.max(0,Math.sin(ang));
+  sun.position.set(Math.cos(ang)*200,Math.max(20,Math.sin(ang)*200),60);
+  sun.intensity=day;hemi.intensity=.15+.5*day;
+  const col=new THREE.Color(0x0a1030).lerp(new THREE.Color(0x9ec5ee),Math.min(1,day*1.6));
+  scene.background=col;scene.fog.color=col;
+  const e=$('clock');if(e)e.textContent=String(Math.floor(h)).padStart(2,'0')+':'+String(Math.floor(h%1*60)).padStart(2,'0');
+}
+function begin(){
+  started=true;L.x=0;L.z=10;me3d=avatar(me.username,true);
+  let last=performance.now();
+  (function loop(now){
+    requestAnimationFrame(loop);
+    const dt=Math.min((now-last)/1000,.1);last=now;
+    step(dt);
+    sendT+=dt;if(sendT>=.05&&socket.connected){sendT=0;socket.volatile.emit('move',{x:L.x,y:L.y,z:L.z,ry:L.ry});}
+    for(const r of remotes.values()){
+      const m=r.m;m.position.x+=(r.t.x-m.position.x)*Math.min(1,dt*12);m.position.y+=(r.t.y-m.position.y)*Math.min(1,dt*12);
+      m.position.z+=(r.t.z-m.position.z)*Math.min(1,dt*12);
+      let d=r.t.ry-m.rotation.y;d=Math.atan2(Math.sin(d),Math.cos(d));m.rotation.y+=d*Math.min(1,dt*10);
+    }
+    sky(now/1000);
+    const D=8,cp=Math.cos(pitch);
+    cam.position.set(L.x+Math.sin(yaw)*cp*D,L.y+1.6+Math.sin(pitch)*D,L.z+Math.cos(yaw)*cp*D);
+    cam.lookAt(L.x,L.y+1.5,L.z);
+    renderer.render(scene,cam);
+  })(last);
+}
+</script></body></html>
